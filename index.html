@@ -40,6 +40,14 @@
     padding: 0 12px calc(env(safe-area-inset-bottom, 8px) + 8px);
     padding-top: calc(env(safe-area-inset-top, 12px) + 8px);
   }
+  .ver {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 12px) + 10px);
+    left: 18px;
+    font-size: 11px; letter-spacing: 1px;
+    color: #3A3D44;
+    pointer-events: none;
+  }
   .screen {
     flex: 1 1 auto; min-height: 0;
     display: flex; flex-direction: column; justify-content: flex-end;
@@ -112,6 +120,7 @@
 </style>
 </head>
 <body>
+  <div class="ver">v2</div>
   <div class="screen">
     <div class="hist" id="hist"></div>
     <div class="preview" id="preview"></div>
