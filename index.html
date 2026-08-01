@@ -116,7 +116,7 @@
     <div class="hist" id="hist"></div>
     <div class="preview" id="preview"></div>
     <div class="bottom">
-      <button id="trash" class="off" aria-label="Clear history">
+      <button id="trash" class="off" aria-label="Clear log">
         <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6h17M9 6V3.8h6V6M6 6l1 14.2h10L18 6M10 10.5v6M14 10.5v6"/></svg>
       </button>
       <div class="value" id="value">0</div>
@@ -148,24 +148,27 @@
     <button class="op" data-k="equals">=</button>
   </div>
 <script>
+(function () {
+  "use strict";
+
   var SOUND = true;
   var HAPTICS = true;
   var MAX_HISTORY = 60;
   var STORE_KEY = "carry.history";
 
   var left = "0", op = null, right = "", done = false, doneResult = 0;
-  var history = [];
+  var log = [];
 
   try {
     var saved = localStorage.getItem(STORE_KEY);
     if (saved) {
       var parsed = JSON.parse(saved);
-      if (Array.isArray(parsed)) history = parsed;
+      if (Array.isArray(parsed)) log = parsed;
     }
   } catch (e) {}
 
   function persist() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(history)); } catch (e) {}
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(log)); } catch (e) {}
   }
 
   var histEl = document.getElementById("hist");
@@ -256,13 +259,13 @@
   /* ---- display ---- */
   function drawHistory() {
     histEl.innerHTML = "";
-    for (var i = 0; i < history.length; i++) {
+    for (var i = 0; i < log.length; i++) {
       var row = document.createElement("div");
-      row.textContent = history[i];
+      row.textContent = log[i];
       histEl.appendChild(row);
     }
     histEl.scrollTop = histEl.scrollHeight;
-    trashEl.classList.toggle("off", history.length === 0);
+    trashEl.classList.toggle("off", log.length === 0);
   }
 
   function render() {
@@ -290,7 +293,7 @@
   }
 
   function clearHistory() {
-    history = [];
+    log = [];
     drawHistory();
     persist();
   }
@@ -348,14 +351,16 @@
   }
 
   function finish(r, exprText) {
-    history.push(exprText + "=" + (isFinite(r) ? fmt(r) : "Error"));
-    if (history.length > MAX_HISTORY) history.shift();
-    drawHistory();
-    persist();
     doneResult = r;
     left = isFinite(r) ? String(r) : "0";
     op = null; right = ""; done = true;
     render();
+    try {
+      log.push(exprText + "=" + (isFinite(r) ? fmt(r) : "Error"));
+      if (log.length > MAX_HISTORY) log.shift();
+      drawHistory();
+      persist();
+    } catch (e) {}
   }
 
   function equals() {
@@ -385,7 +390,7 @@
   });
 
   trashEl.addEventListener("pointerdown", function () {
-    if (history.length) feedback();
+    if (log.length) feedback();
   });
   trashEl.addEventListener("click", clearHistory);
 
@@ -393,6 +398,7 @@
 
   drawHistory();
   render();
+})();
 </script>
 </body>
 </html>
