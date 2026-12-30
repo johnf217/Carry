@@ -57,7 +57,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 .ledger::-webkit-scrollbar, .scroll::-webkit-scrollbar { display: none; }
 .rows { min-height: 100%; padding: 22px 20px 0; display: flex; flex-direction: column; justify-content: flex-end; }
 .row {
-  position: relative; flex: none; min-height: 51px; padding: 6px 0;
+  position: relative; flex: none; min-height: 56px; padding: 6px 0;
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   border-bottom: 1px solid var(--line);
   transition: transform .2s var(--out);
@@ -67,10 +67,15 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 .row.on::before { opacity: .12; }
 .row.held { transform: scale(.97); }
 .row .l { position: relative; flex: 1 1 auto; min-width: 0; }
-.row .nm { display: block; font-size: 15px; font-weight: 500; line-height: 19px; overflow: hidden; text-overflow: ellipsis; }
+.row .nm { display: block; max-width: 100%; text-align: left; font-size: 15px; font-weight: 500; line-height: 19px; overflow: hidden; text-overflow: ellipsis; }
 .row .ex { display: flex; flex-wrap: wrap; align-items: baseline; font-size: 17px; line-height: 22px; color: var(--soft); overflow-wrap: anywhere; }
-.row .nm + .ex { font-size: 15px; line-height: 20px; }
-.row .nt { display: block; font-size: 14px; line-height: 18px; color: #8E9198; }
+.row .nm + .ex, .addn + .ex { font-size: 15px; line-height: 20px; }
+.row .l > button { position: relative; }
+.row .l > .nm::before, .addn::before { content: ""; position: absolute; inset: -7px -14px -2px 0; }
+.row .nm:active, .addn:active { opacity: .6; }
+.row .nm + .ex .tk, .addn + .ex .tk { padding-top: 2px; margin-top: -2px; }
+.addn { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 500; line-height: 21px; color: var(--soft); }
+.row .nt { display: block; text-align: left; font-size: 14px; line-height: 18px; color: #8E9198; }
 .tk { padding: 10px 3px; margin: -10px -3px; border-radius: 6px; font-size: inherit; line-height: inherit; }
 .tk.op { padding: 10px 5px; margin: -10px 0; }
 .tk.ca { color: var(--amber); }
@@ -100,13 +105,21 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 .readout { flex: none; padding: 2px 20px 8px; }
 .preview { height: 30px; display: flex; justify-content: flex-end; align-items: center; gap: 7px; font-size: 22px; color: var(--amber); white-space: nowrap; overflow: hidden; }
 .preview.dim { color: var(--soft); font-size: 18px; }
+.preview.edit { justify-content: space-between; overflow: visible; }
+.cancel { height: 44px; margin: -7px 0 -7px -10px; padding: 0 10px; font-size: 17px; font-weight: 600; color: var(--soft); }
+.cancel:active { opacity: .55; }
 .preview.err { color: #FF8A78; font-size: 18px; }
 .value { height: 72px; display: flex; justify-content: flex-end; align-items: center; overflow: hidden; white-space: nowrap; font-size: 66px; font-weight: 300; letter-spacing: -1px; }
 .vtext { display: flex; align-items: center; transform-origin: 100% 50%; }
 .vtext span { display: inline-block; }
 .vtext .op { color: var(--amber); margin: 0 .07em; }
 .vtext .ca { color: var(--amber); box-shadow: inset 0 -2px 0 var(--amber); line-height: 1.12; }
-.value.edit { color: var(--amber); }
+.value.edit { justify-content: flex-start; overflow-x: auto; scrollbar-width: none; cursor: text; }
+.value.edit::-webkit-scrollbar { display: none; }
+.value.edit .vtext { flex: none; margin-left: auto; }
+.value.edit .caret { display: none; }
+.vtext .hl { background: rgba(255,186,69,.32); }
+.vtext .bar { flex: none; width: 3px; height: .82em; margin: 0 -1.5px; border-radius: 2px; background: var(--amber); animation: blink 1.1s ease-in-out infinite; }
 .caret { flex: none; width: 3px; height: .7em; margin-left: 6px; border-radius: 2px; background: var(--amber); animation: blink 1.1s ease-in-out infinite; }
 .value.done .caret { display: none; }
 
@@ -278,9 +291,9 @@ mark { background: none; color: var(--amber); }
       <div class="rows" id="rows"></div>
     </main>
     <div class="empty" id="empty" hidden>
-      <p><b>Tap a number</b> to change it</p>
+      <p><b>Tap a line</b> to edit it</p>
       <p><b>Tap an answer</b> to carry it down</p>
-      <p><b>Hold a line</b> to name it and more</p>
+      <p><b>Hold a line</b> to copy, move or delete it</p>
     </div>
 
     <section class="readout" aria-label="Current problem">
@@ -351,7 +364,7 @@ mark { background: none; color: var(--amber); }
 (function () {
 "use strict";
 
-var VERSION = "v6", SOUND = true, HAPTICS = true;
+var VERSION = "v7", SOUND = true, HAPTICS = true;
 var KEY = "carry.v6", OLD = "carry.history", MAX_CLEARED = 5000;
 var SYM = { "+": "+", "-": "\u2212", "*": "\u00D7", "/": "\u00F7" };
 var THIN = "\u2009";
@@ -549,7 +562,7 @@ function flush() {
 }
 function save() { if (!saveTimer) saveTimer = setTimeout(flush, 250); }
 function snapshot() { return JSON.stringify(db); }
-function restore(s) { db = JSON.parse(s); sel = wasVals = null; flush(); draw(); renderLists(); }
+function restore(s) { db = JSON.parse(s); sel = wasVals = before = null; touched = false; flush(); draw(); renderLists(); }
 
 /* ================= sound and touch ================= */
 var actx = null;
@@ -627,8 +640,13 @@ function rowFor(it) {
 function fillLeft(it) {
   var o = rowOf[it.id];
   o.l.textContent = ""; o.tk = [];
-  if (it.k === "t") { o.l.appendChild(el("span", "nm", it.name || "Total")); return; }
-  if (it.name) o.l.appendChild(el("span", "nm", it.name));
+  if (it.k === "t") { o.l.appendChild(btn("nm", "name", it.name || "Total")); return; }
+  if (it.name) o.l.appendChild(btn("nm", "name", it.name));
+  else {
+    var add = btn("addn", "name");
+    add.innerHTML = '<svg aria-hidden="true" width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="#FFBA45" stroke-width="1.8" stroke-linecap="round"><path d="M7 2v10M2 7h10"/></svg>Add name';
+    o.l.appendChild(add);
+  }
   var ex = el("div", "ex");
   if (it.tk) it.tk.forEach(function (t, i) {
     var b = btn("tk" + (isOp(t) ? " op" : isRef(t) ? " ca" : ""), "pick");
@@ -638,7 +656,7 @@ function fillLeft(it) {
   });
   else ex.textContent = it.s;
   o.l.appendChild(ex);
-  if (it.note) o.l.appendChild(el("span", "nt", it.note));
+  if (it.note) o.l.appendChild(btn("nt", "note", it.note));
 }
 
 /* puts the latest numbers on screen; changed answers roll over one after another */
@@ -650,7 +668,7 @@ function refresh(animate) {
       var b = o.tk[i], on = !!sel && sel.id === it.id && sel.i === i, s = tokenText(x, vals, two);
       if (b.firstChild.textContent !== s) b.firstChild.textContent = s;
       b.className = "tk" + (isOp(x) ? " op" : isRef(x) ? " ca" : "") + (on ? " sel" : "");
-      b.setAttribute("aria-label", (on ? "Changing " : "Change ") + s);
+      b.setAttribute("aria-label", (on ? "Editing " : "Edit ") + s);
     });
     if (o.text !== t) {
       if (animate && o.text !== null) changed.push(o);
@@ -708,19 +726,27 @@ function update(anim) {
     if (cls === "op" || cls === "ca") { spans.push(el("span", cls, text)); len += cls === "op" ? 1.4 : text.length; }
     else for (var i = 0; i < text.length; i++) { spans.push(el("span", "", text.charAt(i))); len += /[.,]/.test(text.charAt(i)) ? .5 : 1; }
   }
-  if (sel) {
-    var t = item(l, sel.id).tk[sel.i];
-    put(tokenText(t, vals, two), isOp(t) ? "op" : "");
-  } else if (l.done) put(tokenText(l.draft[0], vals, two));
+  if (sel) sel.at.forEach(function (x, i) {
+    var s = el("span", isOp(x) ? "op" : isRef(x) ? "ca" : "", x === "~" ? "\u2212" : isOp(x) ? SYM[x] : whole(x) ? tokenText(x, vals, two) : x);
+    if (comma(sel.at, i)) { spans.push(el("span", "", ",")); len += .5; }
+    s.setAttribute("data-p", i);
+    if (sel.r && i >= sel.r[0] && i < sel.r[1]) s.classList.add("hl");
+    spans.push(s); len += isOp(x) ? 1.4 : x === "." ? .5 : s.textContent.length;
+  });
+  else if (l.done) put(tokenText(l.draft[0], vals, two));
   else if (!l.draft.length) put("0");
   else l.draft.forEach(function (x) { put(tokenText(x, vals, two), isOp(x) ? "op" : isRef(x) ? "ca" : ""); });
 
   vtextEl.textContent = "";
   spans.forEach(function (s) { vtextEl.appendChild(s); });
+  var bar = null;
+  if (sel && !sel.r) { bar = el("i", "bar"); vtextEl.insertBefore(bar, vtextEl.querySelector('[data-p="' + sel.c + '"]')); }
   valueEl.style.fontSize = Math.max(22, Math.min(66, Math.floor((valueEl.clientWidth - 14) / (len * .585)))) + "px";
   valueEl.classList.toggle("done", !sel && l.done);
   valueEl.classList.toggle("edit", !!sel);
-  if (anim === "pop" && !reduced && vtextEl.lastChild) vtextEl.lastChild.classList.add("pop");
+  var fresh = sel ? bar && bar.previousElementSibling : vtextEl.lastChild;
+  if (anim === "pop" && !reduced && fresh) fresh.classList.add("pop");
+  if (bar) { var b = bar.getBoundingClientRect(), w = valueEl.getBoundingClientRect(); if (b.left < w.left + 30) valueEl.scrollLeft -= w.left + 60 - b.left; else if (b.right > w.right - 8) valueEl.scrollLeft += b.right - w.right + 30; }
   if (anim === "nudge" || anim === "land") replay(vtextEl, anim);
   preview();
   var last = l.draft[l.draft.length - 1], armed = !sel && !l.done && last && isOp(last) ? last : null;
@@ -730,12 +756,23 @@ function update(anim) {
   eqEl.classList.toggle("finish", !!sel);
 }
 
+/* the comma that belongs in front of part i, if any */
+function comma(at, i) {
+  function digit(k) { return k >= 0 && k < at.length && /^\d$/.test(at[k]); }
+  if (!digit(i) || !digit(i - 1)) return false;
+  for (var a = i - 1; digit(a); a--);
+  if (at[a] === ".") return false;
+  for (var b = i; digit(b); b++);
+  return (b - i) % 3 === 0;
+}
+
 function preview() {
   var l = cur(), d = l.draft, text = "", cls = "preview";
   if (sel) {
-    var it = item(l, sel.id);
-    text = sel.op ? "Pick \u00F7 \u00D7 \u2212 or +" : it.name ? it.name + ", was " + sel.from : "Was " + sel.from;
-    cls = "preview dim";
+    lastPreview = null; previewEl.className = "preview edit"; previewEl.textContent = "";
+    previewEl.appendChild(btn("cancel", "cancel", "Cancel"));
+    previewEl.appendChild(el("span", "", "=" + THIN + THIN + fmt(vals[sel.id], two[sel.id])));
+    return;
   } else if (!l.done && d.length > 2 && !isOp(d[d.length - 1])) {
     var x = evaluate(d, vals);
     if (l.cents) x = toCents(x);
@@ -744,10 +781,11 @@ function preview() {
   if (text === lastPreview && previewEl.className === cls) return;
   lastPreview = text; previewEl.className = cls;
   previewEl.textContent = "";
-  if (text) { var s = el("span", "", text); previewEl.appendChild(s); if (!sel) replay(s, "rise"); }
+  if (text) { var s = el("span", "", text); previewEl.appendChild(s); replay(s, "rise"); }
 }
 function complain(msg) {
-  lastPreview = null; previewEl.className = "preview err"; previewEl.textContent = "";
+  lastPreview = null; previewEl.className = "preview err" + (sel ? " edit" : ""); previewEl.textContent = "";
+  if (sel) previewEl.appendChild(btn("cancel", "cancel", "Cancel"));
   var s = el("span", "", msg); previewEl.appendChild(s); replay(s, "rise"); replay(valueEl, "shake");
 }
 
@@ -835,7 +873,7 @@ function total() {
 function fly(text, from, size, o) {
   var ex = o.l.querySelector(".ex"), to = ex.getBoundingClientRect(), base = $("home").getBoundingClientRect();
   if (reduced || !from.width || !o.row.animate) return;
-  var g = el("div", "ghost", text), end = ex.lastChild.getBoundingClientRect(), s = 17 / size;
+  var g = el("div", "ghost", text), end = ex.lastChild.getBoundingClientRect(), s = parseFloat(getComputedStyle(ex).fontSize) / size;
   g.style.cssText = "left:" + (from.left - base.left) + "px;top:" + (from.top - base.top) + "px;width:" + from.width + "px;height:" + from.height + "px;font-size:" + size + "px";
   $("home").appendChild(g);
   var dx = end.right - 3 - from.right, dy = to.top + to.height / 2 - (from.top + from.height / 2);
@@ -851,52 +889,165 @@ function fly(text, from, size, o) {
   };
 }
 
-/* ================= changing a past line ================= */
+/* ================= editing a past line =================
+   The line opens in the readout as a row of parts: digits, signs, and linked answers.
+   sel.at holds the parts, sel.c is where the cursor sits, sel.r is a selected stretch. */
+function whole(p) { return isRef(p) || p.length > 1; }
+function explode(tk) {
+  var at = [], span = [];
+  tk.forEach(function (t) {
+    var a = at.length;
+    if (isOp(t) || isRef(t) || t.indexOf("e") > -1) at.push(t);
+    else t.split("").forEach(function (ch, i) { at.push(ch === "-" && !i ? "~" : ch); });
+    span.push([a, at.length]);
+  });
+  return { at: at, span: span };
+}
+/* splits the parts at each operator */
+function runs(at) {
+  var out = [{ op: null, a: 0, p: [] }];
+  at.forEach(function (p, i) { if (isOp(p)) out.push({ op: p, a: i + 1, p: [] }); else out[out.length - 1].p.push(p); });
+  out.forEach(function (r) { r.b = r.a + r.p.length; });
+  return out;
+}
+function runAt(at, c) { return runs(at).filter(function (r) { return r.a <= c && c <= r.b; })[0]; }
+function legal(at) {
+  return runs(at).every(function (r) { return r.p.some(whole) ? r.p.length === 1 : /^~?\d*\.?\d*%?$/.test(r.p.join("")); });
+}
+function number(r) {
+  var s = r.p.join("");
+  if (r.p.some(whole)) return s;
+  if (!/\d/.test(s)) return null;
+  return s.replace("~", "-").replace(/^(-?)0+(?=\d)/, "$1").replace(/^(-?)\./, "$10.").replace(/\.(%?)$/, "$1");
+}
+/* what the line means so far: a sign still waiting for its number is left out */
+function meaning(at, c) {
+  var tk = [], on = -1;
+  runs(at).forEach(function (r) {
+    var n = number(r);
+    if (n === null) return;
+    if (tk.length) tk.push(r.op, n);
+    else if (r.op === "-") tk.push("0", "-", n);
+    else tk.push(n);
+    if (r.a <= c && c <= r.b) on = tk.length - 1;
+  });
+  return { tk: tk, i: on };
+}
+
 function pick(id, i) {
   var it = item(cur(), id);
-  if (sel && sel.id === id && sel.i === i) return finish();
-  if (sel) finish(true);
+  if (!it.tk) return toast("This older line can\u2019t be edited");
+  var again = sel && sel.id === id && i !== undefined && sel.i === i && !sel.r;
+  if (sel && sel.id !== id) finish(true);
   before = before || snapshot();
-  wasVals = wasVals || vals; wasTwo = two;
-  sel = { id: id, i: i, fresh: true, op: isOp(it.tk[i]), from: tokenText(it.tk[i], vals, two) };
+  if (!wasVals) { wasVals = vals; wasTwo = two; }
+  var x = explode(it.tk), s = i === undefined ? null : x.span[i];
+  sel = { id: id, at: x.at, c: s ? s[1] : x.at.length, r: again && !isOp(it.tk[i]) ? s : null, orig: sel ? sel.orig : it.tk.slice(), i: i === undefined ? it.tk.length - 1 : i };
   tick(2000, .25);
-  refresh(false); update("land");
+  refresh(false); update();
+}
+function moveTo(c) {
+  sel.c = Math.max(0, Math.min(sel.at.length, c)); sel.r = null; sel.i = meaning(sel.at, sel.c).i;
+  refresh(false); update();
+}
+function change(at, c) {
+  if (!legal(at)) return false;
+  var it = item(cur(), sel.id), m = meaning(at, c), n = it.tk.length;
+  sel.at = at; sel.c = c; sel.r = null; sel.i = m.i;
+  if (m.tk.length) {
+    it.tk = m.tk;
+    if (n !== m.tk.length) fillLeft(it);
+    touched = true; cur().at = Date.now();
+    resolve(); refresh(true); save();
+  } else refresh(false);
+  return true;
 }
 function pressEdit(kind, v) {
-  var l = cur(), it = item(l, sel.id), t = it.tk[sel.i], n;
-  if (kind === "eq") return finish();
-  if (sel.op) {
-    if (kind !== "op") return update("nudge");
-    it.tk[sel.i] = v;
-  } else {
-    if (kind === "d") n = type(sel.fresh || isRef(t) ? "" : t, v);
-    else if (kind === "pct") n = isRef(t) ? null : isPct(t) ? t.slice(0, -1) : trim(t) + "%";
-    else if (kind === "back") { if (isRef(t)) t = literal(vals[t.slice(1)], two[t.slice(1)]); n = t.length > 1 ? t.slice(0, -1) : "0"; if (n === "-") n = "0"; }
-    else if (kind === "clear") n = "0";
-    else { replay(eqEl, "nudge"); n = null; }
-    if (n === null || n === undefined) return update("nudge");
-    it.tk[sel.i] = n;
-    sel.fresh = kind === "clear";
+  if (kind === "eq" || kind === "total") {
+    if (!meaning(sel.at, sel.c).tk.length) return complain("Type a problem, or tap Cancel");
+    return finish();
   }
-  touched = true; l.at = Date.now();
-  resolve(); refresh(true); update(kind === "back" ? "nudge" : "pop"); save();
+  var at = sel.at.slice(), c = sel.c, r = sel.r, run, done = false;
+  function put(from, to, parts) { at.splice.apply(at, [from, to - from].concat(parts)); return change(at, from + parts.length); }
+  if (kind === "clear") done = change([], 0);
+  else if (kind === "back") {
+    if (r) done = put(r[0], r[1], []);
+    else if (c) {
+      var p = at[c - 1], left = [];
+      if (isRef(p)) { left = explode([literal(vals[p.slice(1)], two[p.slice(1)])]).at.slice(0, -1); if (left.join("") === "~") left = []; }
+      done = put(c - 1, c, left);
+    }
+  } else if (kind === "d") {
+    if (r) done = put(r[0], r[1], [v]);
+    else {
+      run = runAt(at, c);
+      var digits = run.p.filter(function (x) { return /^\d$/.test(x); }).length;
+      if (run.p.length === 1 && isRef(run.p[0]) && c === run.b) done = put(run.a, run.b, [v]);
+      else if (run.p.join("") === "0" && c === run.b && v !== ".") done = put(run.a, run.b, [v]);
+      else if (v === "." || digits < 12) done = put(c, c, [v]);
+    }
+  } else if (kind === "op") {
+    if (r) c = r[1];
+    if (c && isOp(at[c - 1])) done = put(c - 1, c, [v]);
+    else if (c) done = put(c, c, [v]);
+  } else if (kind === "pct") {
+    run = runAt(at, r ? r[1] : c);
+    if (run.p[run.p.length - 1] === "%") done = put(run.b - 1, run.b, []);
+    else if (run.p.length && !run.p.some(whole)) done = put(run.b, run.b, ["%"]);
+  }
+  update(done ? kind === "back" ? "" : "pop" : "nudge");
 }
 function finish(more) {
   if (!sel) return;
-  var it = item(cur(), sel.id), t = it.tk[sel.i];
-  it.tk[sel.i] = isOp(t) ? t : trim(t);
+  var it = item(cur(), sel.id), changed;
+  if (!meaning(sel.at, 0).tk.length) { it.tk = sel.orig; fillLeft(it); resolve(); }
+  changed = it.tk.join(" ") !== sel.orig.join(" ");
   sel = null;
   if (more) return;
   var undo = before, n = 0;
   if (touched) cur().items.forEach(function (x) { if (!same(wasVals[x.id], vals[x.id])) n++; });
-  wasVals = before = null; var had = touched; touched = false;
+  wasVals = before = null; touched = false;
   resolve(); refresh(false); update("land"); flush();
-  if (had && n) toast(count(n, "answer") + " updated", undo);
+  if (n) toast(count(n, "answer") + " updated", undo);
+  else if (changed) toast("Line updated", undo);
+}
+function cancel() {
+  if (!sel) return;
+  var y = ledgerEl.scrollTop, undo = before, had = touched;
+  if (had) { restore(undo); ledgerEl.scrollTop = y; }
+  else { sel = wasVals = before = null; resolve(); refresh(false); update(); }
+}
+/* a tap in the readout puts the cursor at the nearest gap */
+function aim(x) {
+  var best = 0, near = Infinity;
+  [].forEach.call(vtextEl.querySelectorAll("[data-p]"), function (s) {
+    var b = s.getBoundingClientRect(), p = +s.getAttribute("data-p");
+    [[b.left, p], [b.right, p + 1]].forEach(function (e) { var d = Math.abs(e[0] - x); if (d < near) { near = d; best = e[1]; } });
+  });
+  moveTo(best);
+}
+function nameLine(id) {
+  if (sel) finish();
+  var it = item(cur(), id), isT = it.k === "t";
+  ask(isT ? "Name this total" : "Name this line", it.name || "", isT ? "Total" : "Netflix, rent, lunch\u2026", function (v) { setText(it, "name", v); });
+}
+function noteLine(id) {
+  if (sel) finish();
+  var it = item(cur(), id);
+  ask("Note", it.note || "", "Anything worth remembering", function (v) { setText(it, "note", v); });
 }
 
 /* ================= carrying and line menu ================= */
 function carry(id) {
-  if (sel) finish();
+  if (sel) {
+    var its = cur().items, k = sel.r ? null : runAt(sel.at, sel.c), at = sel.at.slice();
+    if (k && !k.p.length && its.indexOf(item(cur(), id)) < its.indexOf(item(cur(), sel.id))) {
+      at.splice(sel.c, 0, "@" + id); tick(1700, .35); change(at, sel.c + 1); return update("pop");
+    }
+    var own = sel.id === id;
+    finish();
+    if (own) return;
+  }
   var l = cur(), d = l.draft, last = d[d.length - 1], o = rowOf[id];
   if (l.done || !d.length) l.draft = ["@" + id];
   else if (isOp(last)) d.push("@" + id);
@@ -931,12 +1082,8 @@ function lineMenu(id) {
   if (sel) finish();
   var l = cur(), it = item(l, id), isT = it.k === "t", ans = fmt(vals[id], two[id]), o = rowOf[id];
   var acts = [{ t: "Carry the answer down", i: "down", c: "first", f: function () { carry(id); } }];
-  acts.push({ t: it.name ? "Rename" : "Name this line", i: "pen", f: function () {
-    ask(isT ? "Name this total" : "Name this line", it.name || "", isT ? "Total" : "Tires, rent, lunch\u2026", function (v) { setText(it, "name", v); });
-  } });
-  if (!isT) acts.push({ t: it.note ? "Change the note" : "Add a note", i: "note", f: function () {
-    ask("Note", it.note || "", "Anything worth remembering", function (v) { setText(it, "note", v); });
-  } });
+  acts.push({ t: it.name ? "Rename" : "Name this line", i: "pen", f: function () { nameLine(id); } });
+  if (!isT) acts.push({ t: it.note ? "Change the note" : "Add a note", i: "note", f: function () { noteLine(id); } });
   acts.push({ t: "Copy answer", i: "copy", f: function () { copy(ans.replace(/,/g, "").replace("\u2212", "-"), "Copied " + ans); } });
   if (!isT) acts.push({ t: "Move to another ledger", i: "move", f: function () { moveMenu(it); } });
   acts.push({ t: isT ? "Delete total" : "Delete line", i: "bin", c: "stop", f: function () {
@@ -1309,6 +1456,9 @@ var DO = {
   month: function (b) { toMonth(b.getAttribute("data-m")); },
   carry: function (b) { carry(b.closest(".row").getAttribute("data-id")); },
   pick: function (b) { pick(b.closest(".row").getAttribute("data-id"), +b.getAttribute("data-i")); },
+  name: function (b) { nameLine(b.closest(".row").getAttribute("data-id")); },
+  note: function (b) { noteLine(b.closest(".row").getAttribute("data-id")); },
+  cancel: function () { tick(2000, .25); cancel(); },
   act: function (b) { var f = veilFns[+b.getAttribute("data-i")]; closeVeil(); f(); },
   shut: closeVeil,
   offer: function () { var f = toastOffer; hideToast(); if (f) f(); },
@@ -1358,7 +1508,10 @@ document.addEventListener("click", function (e) {
   if (b) return DO[b.getAttribute("data-do")](b);
   if (e.target === veil) return closeVeil();
   if (e.target.closest("#toast")) return hideToast();
-  if (sel && e.target.closest("#ledger, .readout")) finish();
+  var left = e.target.closest(".row:not(.total) .l");
+  if (left) return pick(left.parentNode.getAttribute("data-id"));
+  if (sel && e.target.closest(".value")) return aim(e.clientX);
+  if (sel && e.target.closest("#ledger")) finish();
 });
 /* a tap that slides can flip the switch without a click: count it as a press too */
 document.addEventListener("change", function (e) {
@@ -1370,10 +1523,12 @@ document.addEventListener("change", function (e) {
 $("q").addEventListener("input", function () { limit = 80; renderHistory(); $("hits").scrollTop = 0; });
 $("q").addEventListener("keydown", function (e) { if (e.key === "Enter") this.blur(); });
 document.addEventListener("keydown", function (e) {
-  if (e.key === "Escape") { if (veil.classList.contains("open")) closeVeil(); else if (openScreen) hide(); else if (sel) finish(); else press("clear"); return; }
+  if (e.key === "Escape") { if (veil.classList.contains("open")) closeVeil(); else if (openScreen) hide(); else if (sel) cancel(); else press("clear"); return; }
   if (openScreen || veil.classList.contains("open") || e.metaKey || e.ctrlKey || e.altKey) return;
   var c = e.key;
-  if (/^[0-9.]$/.test(c)) press("d", c);
+  if (sel && c === "ArrowLeft") moveTo(sel.c - 1);
+  else if (sel && c === "ArrowRight") moveTo(sel.c + 1);
+  else if (/^[0-9.]$/.test(c)) press("d", c);
   else if ("+-*/".indexOf(c) > -1) press("op", c);
   else if (c === "%") press("pct");
   else if (c === "Backspace") press("back");
